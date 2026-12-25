@@ -147,6 +147,16 @@
   .cmsg{color:var(--mut);font-size:13px;padding:10px 12px}
   .spinner{display:inline-block;width:14px;height:14px;border:2px solid rgba(108,196,255,.25);border-top-color:var(--acc);border-radius:50%;animation:spin .8s linear infinite;margin-right:6px;vertical-align:-2px}
   @keyframes spin{to{transform:rotate(360deg)}}
+  .upd{display:none;margin-bottom:16px;padding:14px 16px;border-radius:16px;border:1px solid rgba(108,196,255,.4);background:linear-gradient(135deg,rgba(108,196,255,.14),rgba(123,97,255,.12));align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .upd.show{display:flex}
+  .upd .ut{font-size:14px;line-height:1.45}
+  .upd .ut b{color:var(--acc2)}
+  .upd .un{display:block;color:var(--mut);font-size:12px;margin-top:3px;max-height:54px;overflow:auto;white-space:pre-wrap}
+  .upd .ua{display:flex;gap:8px;align-items:center;flex-shrink:0}
+  .upd .ghost{background:transparent;color:var(--mut);border:1px solid var(--line);padding:9px 12px}
+  .upd .prog{width:100%;height:5px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden}
+  .upd .prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--acc),var(--acc2));transition:width .2s}
+  .linkbtn{background:transparent;color:var(--mut);border:1px solid var(--line);padding:8px 12px}
 </style>
 </head>
 <body>
@@ -162,6 +172,11 @@
       <div class="d" id="dateLine">—</div>
     </div>
   </header>
+
+  <div class="upd" id="updBar" role="status">
+    <div class="ut"><span id="updText"></span><span class="un" id="updNotes"></span><div class="prog" id="updProgWrap" style="display:none"><i id="updProg"></i></div></div>
+    <div class="ua"><button id="updBtn">Обновить</button><button id="updLater" class="ghost">Позже</button></div>
+  </div>
 
   <section class="grid hero" id="heroSection">
     <div class="card">
@@ -228,6 +243,7 @@
     <div>обновлено: <span id="updatedAt">—</span> · следующее обновление через <span id="countdown">—</span></div>
     <div style="display:flex;gap:8px;align-items:center">
       <span class="err" id="errBox"></span>
+      <button id="updCheck" class="linkbtn" style="display:none">Проверить обновления</button>
       <button id="refreshBtn">Обновить сейчас</button>
     </div>
   </div>
@@ -682,6 +698,112 @@ citySearch.onkeydown = (e)=>{
   else if(e.key === "Escape"){ closeCityModal(); }
 };
 document.addEventListener("keydown", (e)=>{ if(e.key === "Escape" && cityModal.classList.contains("open")) closeCityModal(); });
+
+/* ================= auto-update ================= */
+const updBar = document.getElementById("updBar");
+const updText = document.getElementById("updText");
+const updNotes = document.getElementById("updNotes");
+const updBtn = document.getElementById("updBtn");
+const updLater = document.getElementById("updLater");
+const updProgWrap = document.getElementById("updProgWrap");
+const updProg = document.getElementById("updProg");
+const updCheck = document.getElementById("updCheck");
+let updInfo = null, updBusy = false, updDismissed = false;
+
+function updShow(info){
+  updInfo = info;
+  if (!info || !info.available){ updBar.classList.remove("show"); return; }
+  updBar.classList.add("show");
+  updProgWrap.style.display = "none";
+  updProg.style.width = "0%";
+  updBtn.style.display = "";
+  updLater.textContent = "Позже";
+  updBtn.disabled = false; updLater.disabled = false; updBtn.textContent = "Обновить";
+  updText.innerHTML = "Доступно обновление <b>v" + esc(info.version) + "</b> · сейчас v" + esc(info.current || "?") + ". " +
+    (info.platform === "android" ? "Скачаю APK и открою установщик." : "Скачаю установщик и перезапущу приложение.");
+  updNotes.textContent = info.notes ? String(info.notes).trim() : "";
+  updNotes.style.display = info.notes ? "block" : "none";
+}
+
+async function checkUpdate(manual){
+  const T = window.__TAURI__;
+  if (!T || !T.core || typeof T.core.invoke !== "function") return;
+  try{
+    const info = await T.core.invoke("check_update");
+    if (info && info.available){
+      if (!updBusy && !updDismissed) updShow(info);
+    } else if (manual){
+      updBar.classList.add("show");
+      updText.innerHTML = "Обновлений нет · установлена последняя версия <b>v" + esc((info && info.current) || "?") + "</b>";
+      updNotes.style.display = "none";
+      updProgWrap.style.display = "none";
+      updBtn.style.display = "none";
+      updLater.textContent = "скрыть";
+      updLater.disabled = false;
+    }
+  }catch(e){
+    if (manual){
+      updBar.classList.add("show");
+      updText.textContent = "Не смог проверить обновления: " + String(e);
+      updNotes.style.display = "none";
+      updBtn.style.display = "none";
+      updProgWrap.style.display = "none";
+      updLater.textContent = "скрыть";
+      updLater.disabled = false;
+    }
+  }
+}
+
+async function startUpdate(){
+  const T = window.__TAURI__;
+  if (!T || !updInfo || updBusy) return;
+  updBusy = true;
+  updBtn.disabled = true; updLater.disabled = true;
+  updBtn.textContent = "Обновляю…";
+  updNotes.style.display = "none";
+  updProgWrap.style.display = "block";
+  try{
+    await T.core.invoke("install_update");
+    if (updInfo.platform === "android"){
+      updBtn.textContent = "Установщик открыт";
+      updText.innerHTML = "Если система спросит разрешение — разреши установку и нажми <b>«Обновить»</b> ещё раз.";
+      updProg.style.width = "100%";
+      updLater.disabled = false; updLater.textContent = "Позже";
+      setTimeout(()=>{ updBusy = false; updBtn.disabled = false; }, 1500);
+    }
+  }catch(e){
+    updText.textContent = "Не получилось обновить: " + String(e);
+    updProgWrap.style.display = "none";
+    updBtn.textContent = "Повторить";
+    updBtn.disabled = false; updLater.disabled = false;
+    updBusy = false;
+  }
+}
+
+if (window.__TAURI__ && window.__TAURI__.core){
+  updCheck.style.display = "inline-block";
+  updBtn.onclick = startUpdate;
+  updLater.onclick = ()=>{ updDismissed = true; if (updInfo && updInfo.available) { updBar.classList.remove("show"); } else { updBar.classList.remove("show"); } };
+  updCheck.onclick = ()=>{ updDismissed = false; updBtn.style.display = ""; updLater.textContent = "Позже"; checkUpdate(true); };
+  if (window.__TAURI__.event && window.__TAURI__.event.listen){
+    window.__TAURI__.event.listen("update-progress", (ev)=>{
+      const p = (ev && ev.payload) || {};
+      if (!updBusy) return;
+      if (p.phase === "downloading"){
+        updProgWrap.style.display = "block";
+        const pct = p.total > 0 ? Math.min(100, Math.round(p.downloaded * 100 / p.total)) : null;
+        updText.textContent = pct === null ? "Скачиваю обновление…" : ("Скачиваю обновление… " + pct + "%");
+        if (pct !== null) updProg.style.width = pct + "%";
+      } else if (p.phase === "installing"){
+        updText.textContent = "Запускаю установщик…";
+        updProg.style.width = "100%";
+        updBtn.textContent = "Устанавливаю…";
+      }
+    });
+  }
+  setTimeout(()=>checkUpdate(false), 2500);
+  setInterval(()=>checkUpdate(false), 6 * 3600 * 1000);
+}
 
 setInterval(tickCountdown, 1000);
 poll(); setInterval(poll, 30000);

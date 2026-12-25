@@ -70,7 +70,7 @@
 Кэш хранится в `%APPDATA%\com.sarapul.weather`; если туда записать нельзя — рядом с exe
 (`weather-live-data`) или во временной папке.
 
-- Установщик Windows: `src-tauri/target/release/bundle/nsis/Погода_1.0.0_x64-setup.exe`
+- Установщик Windows: `src-tauri/target/release/bundle/nsis/Погода_1.1.0_x64-setup.exe`
 - Портативный exe: `src-tauri/target/release/weather-live.exe`
 
 Сборка (из папки `weather-live`, нужен Rust stable + MSYS/MinGW gcc для windows-gnu):
@@ -92,6 +92,25 @@ npx tauri build --bundles nsis                              # exe + устано
 - `app.py` — HTTP-сервер + фоновый поток обновления
 - `web/index.html` — интерфейс
 - `data/` — кэш последних данных
+## Автообновление
+
+- **Windows:** встроенный Tauri updater. При старте (и раз в 6 часов) приложение читает
+  `latest.json` из последнего GitHub Release; если версия новее — показывает плашку «Доступно обновление».
+  Кнопка «Обновить» скачивает установщик, проверяет его подпись (minisign, ключ в `tauri.conf.json`)
+  и запускает тихую установку с перезапуском. Кнопка «Проверить обновления» — в подвале.
+- **Android:** приложение само проверяет последний релиз через GitHub API, скачивает APK,
+  сверяет SHA-256 с `SHA256SUMS` из релиза и открывает системный установщик.
+  На Android 8+ при первом обновлении нужно разрешить «Установка неизвестных приложений» для «Погоды»
+  (система сама откроет нужный экран, после разрешения нажми «Обновить» ещё раз).
+
+Чтобы выпустить обновление: подними `version` в `src-tauri/Cargo.toml` и `src-tauri/tauri.conf.json`
+(и `package.json`), собери Windows и Android, создай GitHub Release с тегом `vX.Y.Z` и приложи:
+`weather-live_X.Y.Z_x64-setup.exe`, `weather-live_X.Y.Z_x64-setup.exe.sig` (или `.nsis.zip.sig`),
+`latest.json` (в нём `version`, `notes`, `pub_date`, `platforms.windows-x86_64.{signature,url}`),
+`weather-live_X.Y.Z_arm64.apk` и `SHA256SUMS`. Для Windows-сборки нужны переменные
+`TAURI_SIGNING_PRIVATE_KEY` (путь к `updater.key`) и `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`;
+ключ и `updater.properties` лежат в `C:\Users\Alexv\weather-live-keystore\` и в Git не попадают.
+
 ## Android
 
 Сборка debug APK (arm64, нужен Android SDK + NDK, JDK 17):

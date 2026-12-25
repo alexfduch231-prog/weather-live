@@ -2,6 +2,7 @@ mod aggregate;
 mod cities;
 mod sources;
 mod store;
+mod update;
 
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -112,7 +113,12 @@ fn pick_data_dir(app: &tauri::App) -> std::path::PathBuf {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    builder
         .setup(|app| {
             let dir = pick_data_dir(app);
             let state = Arc::new(AppState::new(dir.clone()));
@@ -140,7 +146,9 @@ pub fn run() {
             refresh_weather,
             set_city,
             search_cities,
-            current_city
+            current_city,
+            update::check_update,
+            update::install_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
