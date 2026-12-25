@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">"Погода"</string>
+    <string name="main_activity_title">"Погода"</string>
+    <string name="widget_desc">"Погода — виджет"</string>
+</resources>

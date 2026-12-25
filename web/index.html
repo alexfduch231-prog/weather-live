@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Погода в Сарапуле — сводный прогноз</title>
+<style>
+  :root{
+    --bg:#0b1220; --bg2:#101a2e; --card:rgba(255,255,255,.055); --card2:rgba(255,255,255,.09);
+    --line:rgba(255,255,255,.11); --txt:#e8eef8; --mut:#8fa3bd; --acc:#6cc4ff; --acc2:#9be7ff;
+    --warm:#ffb86b; --cold:#8ad7ff; --good:#4ade80; --warn:#fbbf24; --bad:#f87171;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  html{background:#0b1220}
+  body{
+    font-family:"Segoe UI",system-ui,-apple-system,"Roboto","Helvetica Neue",sans-serif;
+    color:var(--txt); min-height:100vh;
+    background:
+      radial-gradient(1200px 600px at 85% -10%, rgba(108,196,255,.18), transparent 60%),
+      radial-gradient(900px 500px at 5% 110%, rgba(123,97,255,.16), transparent 60%),
+      linear-gradient(160deg, var(--bg) 0%, var(--bg2) 100%);
+    background-attachment:fixed;
+  }
+  .wrap{max-width:1120px;margin:0 auto;padding:calc(26px + env(safe-area-inset-top, 0px)) 18px calc(50px + env(safe-area-inset-bottom, 0px))}
+  header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+  h1{margin:0;font-size:32px;letter-spacing:.3px;font-weight:700}
+  h1 span{color:var(--acc)}
+  .sub{color:var(--mut);font-size:13px;margin-top:5px}
+  .live{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:#b8f5c8;background:rgba(74,222,128,.1);
+    border:1px solid rgba(74,222,128,.3);padding:5px 11px;border-radius:999px;margin-top:9px}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--good);box-shadow:0 0 0 0 rgba(74,222,128,.6);animation:pulse 1.8s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(74,222,128,.55)}70%{box-shadow:0 0 0 9px rgba(74,222,128,0)}100%{box-shadow:0 0 0 0 rgba(74,222,128,0)}}
+  .clock{text-align:right;font-variant-numeric:tabular-nums}
+  .clock .t{font-size:28px;font-weight:600;letter-spacing:1px}
+  .clock .d{color:var(--mut);font-size:12px}
+  .grid{display:grid;gap:16px}
+  .hero{display:grid;grid-template-columns:1.35fr 1fr;gap:16px}
+  @media(max-width:820px){.hero{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px;backdrop-filter:blur(14px);
+    box-shadow:0 18px 50px rgba(0,0,0,.28)}
+  .card h2{margin:0 0 14px;font-size:13px;letter-spacing:1.4px;text-transform:uppercase;color:var(--mut);font-weight:600}
+  .now{display:flex;align-items:center;gap:20px}
+  .now .big{font-size:76px;line-height:1;font-weight:300;letter-spacing:-2px}
+  .now .big small{font-size:32px;color:var(--acc);vertical-align:top;margin-left:2px}
+  .now .info .desc{font-size:19px;font-weight:600}
+  .now .info .feels{color:var(--mut);font-size:13px;margin-top:4px}
+  .now .ico{font-size:56px;line-height:1;filter:drop-shadow(0 4px 12px rgba(0,0,0,.35))}
+  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}
+  .metric{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:13px;padding:11px 13px}
+  .metric .k{font-size:11px;color:var(--mut);letter-spacing:.6px;text-transform:uppercase}
+  .metric .v{font-size:17px;font-weight:600;margin-top:3px}
+  .src-mini{font-size:11px;color:var(--mut);margin-left:6px;font-weight:400}
+  .days{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px}
+  .day{background:var(--card2);border:1px solid var(--line);border-radius:16px;padding:13px 12px;cursor:pointer;
+    transition:transform .15s, border-color .15s, background .15s;position:relative;overflow:hidden}
+  .day:hover{transform:translateY(-3px);border-color:rgba(108,196,255,.45)}
+  .day.sel{border-color:var(--acc);background:rgba(108,196,255,.1)}
+  .day .wd{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:1px}
+  .day.today .wd{color:var(--acc)}
+  .day .dt{font-size:11px;color:#6f83a0;margin-top:2px}
+  .day .ic{font-size:32px;margin:8px 0 6px}
+  .day .tt{display:flex;align-items:baseline;gap:7px;font-variant-numeric:tabular-nums}
+  .day .tt .mx{font-size:21px;font-weight:700}
+  .day .tt .mn{font-size:15px;color:var(--mut)}
+  .day .ds{font-size:11px;color:var(--mut);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .day .wf{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:7px}
+  .bar{height:3px;border-radius:2px;background:rgba(255,255,255,.1);position:relative;margin-top:8px;overflow:hidden}
+  .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:linear-gradient(90deg,var(--acc),var(--acc2))}
+  .detail{margin-top:16px}
+  .detail .dh{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .detail .dh h3{margin:0;font-size:17px}
+  .detail .dh .meta{color:var(--mut);font-size:12px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;color:var(--mut);font-weight:500;font-size:11px;letter-spacing:.8px;text-transform:uppercase;padding:8px 10px;border-bottom:1px solid var(--line)}
+  td{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.06);font-variant-numeric:tabular-nums}
+  tr:last-child td{border-bottom:none}
+  td.n{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ok{color:var(--good)} .warn{color:var(--warn)} .bad{color:var(--bad)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{display:inline-flex;align-items:center;gap:7px;font-size:12px;padding:6px 11px;border-radius:999px;
+    border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--mut)}
+  .chip.on{color:#cfeaff;border-color:rgba(108,196,255,.35);background:rgba(108,196,255,.08)}
+  .chip.off{color:#ffc7c7;border-color:rgba(248,113,113,.3);background:rgba(248,113,113,.07)}
+  .chip.stale{color:#ffe2a8;border-color:rgba(251,191,36,.3);background:rgba(251,191,36,.07)}
+  .chip i{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.9}
+  .foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;color:var(--mut);font-size:12px;margin-top:18px}
+  button{font:inherit;font-weight:600;color:#06131f;background:linear-gradient(135deg,#5fb6f0,#8ad7ff);border:none;
+    padding:9px 16px;border-radius:11px;cursor:pointer;transition:filter .15s}
+  button:hover{filter:brightness(1.1)}
+  button:disabled{opacity:.5;cursor:default}
+  .err{color:var(--bad);font-size:12px;margin-top:8px}
+  .legend{color:var(--mut);font-size:12px;line-height:1.5;margin-top:12px}
+  .hread{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:8px}
+  .hread .hicon{font-size:38px;line-height:1}
+  .hread .htemp{font-size:46px;font-weight:300;line-height:1;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+  .hread .hwhen{font-size:17px;font-weight:700}
+  .hread .hdesc{font-size:13px;color:var(--acc2);margin-top:2px}
+  .hread .hsub{font-size:12px;color:var(--mut);margin-top:3px}
+  .hchartwrap{width:100%;overflow:hidden}
+  #hChart{display:block;width:100%;touch-action:none;user-select:none;-webkit-user-select:none;cursor:crosshair}
+  #hChart:focus{outline:none}
+  #hChart:focus-visible{outline:2px solid rgba(108,196,255,.5);outline-offset:4px;border-radius:10px}
+  #hChart .hgrid line{stroke:rgba(255,255,255,.08);stroke-dasharray:3 5}
+  #hChart .hgrid text{fill:#7f93ad;font-size:10px}
+  #hChart .hlabels text{fill:#7f93ad;font-size:10px}
+  #hChart .hdays line{stroke:rgba(255,255,255,.15);stroke-dasharray:2 4}
+  #hChart .hdays text{fill:#9db4d2;font-size:10px;font-weight:600}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:22px;background:transparent;margin:10px 0 0;display:block}
+  input[type=range]:focus{outline:none}
+  input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:rgba(255,255,255,.14)}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#8ad7ff;border:2px solid #0b1220;margin-top:-6px;box-shadow:0 0 0 3px rgba(108,196,255,.25);cursor:grab}
+  input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:rgba(255,255,255,.14)}
+  input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#8ad7ff;border:2px solid #0b1220;cursor:grab}
+  @media(max-width:540px){
+    h1{font-size:24px}
+    .wrap{padding:calc(18px + env(safe-area-inset-top, 0px)) 12px calc(40px + env(safe-area-inset-bottom, 0px))}
+    .card{padding:15px}
+    .now{gap:14px}
+    .now .big{font-size:58px}
+    .now .ico{font-size:44px}
+    .hread .htemp{font-size:36px}
+    .hread .hicon{font-size:30px}
+    .days{grid-template-columns:repeat(auto-fill,minmax(102px,1fr));gap:8px}
+    .day{padding:10px 9px}
+    table{font-size:12px}
+    td,th{padding:7px 6px}
+    td.n{max-width:120px}
+  }
+  .detail{overflow-x:auto}
+  .citybtn{all:unset;cursor:pointer;color:var(--acc);border-bottom:1px dashed rgba(108,196,255,.45);padding-bottom:1px}
+  .citybtn:hover{color:var(--acc2)}
+  .citybtn:focus-visible{outline:2px solid var(--acc);outline-offset:3px;border-radius:4px}
+  .citybtn .caret{font-size:22px;vertical-align:-2px;margin-left:2px;opacity:.8}
+  .modal{position:fixed;inset:0;background:rgba(4,9,18,.72);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);display:none;justify-content:center;align-items:flex-start;padding:9vh 14px 14px;z-index:50}
+  .modal.open{display:flex}
+  .sheet{width:100%;max-width:540px;background:#101a2e;border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:0 30px 80px rgba(0,0,0,.55)}
+  .sheet h3{margin:0 0 8px;font-size:18px}
+  .sheet input{width:100%;margin-top:12px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--txt);font-size:15px;outline:none}
+  .sheet input:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(108,196,255,.18)}
+  .cres{max-height:52vh;overflow:auto;margin-top:10px}
+  .crow{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 12px;border-radius:12px;cursor:pointer}
+  .crow:hover,.crow.act{background:rgba(108,196,255,.13)}
+  .crow .nm{font-weight:600}
+  .crow .rg{color:var(--mut);font-size:12px;text-align:right}
+  .crow.cur .nm::after{content:" •";color:var(--acc)}
+  .cmsg{color:var(--mut);font-size:13px;padding:10px 12px}
+  .spinner{display:inline-block;width:14px;height:14px;border:2px solid rgba(108,196,255,.25);border-top-color:var(--acc);border-radius:50%;animation:spin .8s linear infinite;margin-right:6px;vertical-align:-2px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Погода · <button type="button" class="citybtn" id="cityBtn" title="Выбрать город" aria-haspopup="dialog" aria-controls="cityModal"><span id="cityName">Сарапул</span><span class="caret">▾</span></button></h1>
+      <div class="sub" id="subtitle">сводный прогноз из нескольких источников · среднее по сайтам</div>
+      <div class="live"><i class="dot"></i><span id="liveText">в прямом эфире</span></div>
+    </div>
+    <div class="clock">
+      <div class="t" id="clock">--:--:--</div>
+      <div class="d" id="dateLine">—</div>
+    </div>
+  </header>
+
+  <section class="grid hero" id="heroSection">
+    <div class="card">
+      <h2>Сейчас</h2>
+      <div class="now">
+        <div class="ico" id="curIcon">☁️</div>
+        <div class="big"><span id="curTemp">—</span><small>°C</small></div>
+        <div class="info">
+          <div class="desc" id="curDesc">—</div>
+          <div class="feels" id="curFeels">—</div>
+        </div>
+      </div>
+      <div class="metrics">
+        <div class="metric"><div class="k">Ветер</div><div class="v" id="curWind">—</div></div>
+        <div class="metric"><div class="k">Влажность</div><div class="v" id="curHum">—</div></div>
+        <div class="metric"><div class="k">Давление</div><div class="v" id="curPress">—</div></div>
+        <div class="metric"><div class="k">Наблюдение</div><div class="v" id="curObs">—</div></div>
+      </div>
+      <div class="legend" id="curNote"></div>
+    </div>
+    <div class="card">
+      <h2>Агрегатор</h2>
+      <div class="chips" id="sourceChips"></div>
+      <div class="legend" id="aggNote">—</div>
+    </div>
+  </section>
+
+  <section class="card" style="margin-top:16px">
+    <h2>Прогноз на неделю вперёд <span style="text-transform:none;letter-spacing:0;font-weight:400">· нажми на день — покажу, что говорят сайты</span></h2>
+    <div class="days" id="days"></div>
+  </section>
+
+  <section class="card" id="hourlyCard" style="margin-top:16px;display:none">
+    <h2>По часам <span style="text-transform:none;letter-spacing:0;font-weight:400">· тяни курсор по графику — покажу погоду на этот час</span></h2>
+    <div class="hread">
+      <div class="hicon" id="hIcon">☁️</div>
+      <div class="htemp" id="hTemp">—</div>
+      <div class="hmeta">
+        <div class="hwhen" id="hWhen">—</div>
+        <div class="hdesc" id="hDesc">—</div>
+        <div class="hsub" id="hSub">—</div>
+      </div>
+    </div>
+    <div class="hchartwrap"><svg id="hChart" tabindex="0" role="slider" aria-label="Почасовой прогноз"></svg></div>
+    <input type="range" id="hRange" min="0" max="0" step="1" value="0">
+    <div class="legend">Кривая — сводная температура по часам (усечённое среднее источников, у которых есть почасовка). Оранжевая линия — текущее время, подписи по дням внизу. Тяни за график или за ползунок; на графике работают стрелки ← →.</div>
+  </section>
+
+  <section class="card detail" id="detailCard" style="display:none">
+    <div class="dh">
+      <h3 id="detailTitle">—</h3>
+      <div class="meta" id="detailMeta"></div>
+    </div>
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th>Источник</th><th>Мин</th><th>Макс</th><th>Описание</th><th>Ветер</th></tr></thead>
+        <tbody id="detailBody"></tbody>
+      </table>
+    </div>
+    <div class="legend">Сводное значение — усечённое среднее: выбросы сильнее 2.5–3 °C от медианы отбрасываются, потом берётся среднее оставшихся. Совпадение — доля источников, укладывающихся в ±2.5 °C от сводного.</div>
+  </section>
+
+  <div class="foot">
+    <div>обновлено: <span id="updatedAt">—</span> · следующее обновление через <span id="countdown">—</span></div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <span class="err" id="errBox"></span>
+      <button id="refreshBtn">Обновить сейчас</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="cityModal" role="dialog" aria-modal="true" aria-labelledby="cityModalTitle">
+  <div class="sheet">
+    <h3 id="cityModalTitle">Выбери город</h3>
+    <div class="legend">Любой город России — по названию или региону. Для Сарапула работает расширенный набор из 9 источников, для остальных — 5: Open-Meteo (ICON, ECMWF, GFS), Met.no и wttr.in.</div>
+    <input id="citySearch" type="search" placeholder="Казань, Ижевск, Екатеринбург…" autocomplete="off" spellcheck="false" enterkeyhint="search">
+    <div class="cres" id="cityResults"></div>
+  </div>
+</div>
+
+<script>
+/* Tauri bridge: inside the desktop/mobile shell route /api/* to the Rust
+   commands, so the same page works both in a browser and in the app. */
+(function(){
+  const T = window.__TAURI__;
+  if (!T || !T.core || typeof T.core.invoke !== "function") return;
+  const realFetch = window.fetch.bind(window);
+  const jsonResponse = (obj, status) => new Response(JSON.stringify(obj), {status: status || 200, headers: {"Content-Type":"application/json"}});
+  window.fetch = async function(input, init){
+    let url = typeof input === "string" ? input : (input && input.url) || "";
+    let path = url;
+    try { path = new URL(url, location.href).pathname; } catch(e) {}
+    if (path === "/api/weather") {
+      try {
+        const data = await T.core.invoke("get_weather");
+        const warming = data && data.error === "warming up";
+        return jsonResponse(data, warming ? 503 : 200);
+      } catch(e) { return jsonResponse({error: String(e)}, 500); }
+    }
+    if (path === "/api/refresh") {
+      try { await T.core.invoke("refresh_weather"); } catch(e) {}
+      return jsonResponse({ok:true, started:true}, 202);
+    }
+    if (path === "/api/cities") {
+      const q = new URL(url, location.href).searchParams.get("q") || "";
+      try {
+        const res = await T.core.invoke("search_cities", {query: q, limit: 60});
+        return jsonResponse(res, 200);
+      } catch(e) { return jsonResponse({error: String(e)}, 500); }
+    }
+    if (path === "/api/city") {
+      try {
+        const body = JSON.parse((init && init.body) || "{}");
+        const res = await T.core.invoke("set_city", {id: Number(body.id)});
+        return jsonResponse(res, res && res.ok ? 200 : 400);
+      } catch(e) { return jsonResponse({error: String(e)}, 500); }
+    }
+    return realFetch(input, init);
+  };
+})();
+</script>
+
+<script>
+const ICON = {clear:"☀️",partly:"🌤️",overcast:"☁️",snow:"❄️",sleet:"🌧️",rain:"🌧️",fog:"🌫️",thunder:"⛈️"};
+let data = null, selected = null, pollTimer = null, tick = 0;
+
+let tzOffset = null, tzLabel = "";
+function cityNow(){ const sec = (typeof tzOffset === "number") ? tzOffset : -(new Date().getTimezoneOffset() * 60); return new Date(Date.now() + sec * 1000); }
+function pad(n){return String(n).padStart(2,"0");}
+function fmtTime(d){return pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds());}
+function setClock(){
+  const d = cityNow();
+  document.getElementById("clock").textContent = pad(d.getUTCHours())+":"+pad(d.getUTCMinutes())+":"+pad(d.getUTCSeconds());
+  const wd = ["воскресенье","понедельник","вторник","среда","четверг","пятница","суббота"][d.getUTCDay()];
+  const mo = ["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"][d.getUTCMonth()];
+  document.getElementById("dateLine").textContent = wd.charAt(0).toUpperCase()+wd.slice(1)+", "+d.getUTCDate()+" "+mo+(tzLabel ? " · "+tzLabel : "");
+}
+setInterval(setClock, 1000); setClock();
+
+function tm(v){return v===null||v===undefined ? "—" : (v>0?"+"+v:v)+"°";}
+
+/* ================= hourly timeline ================= */
+let hourTs = null, hourIdx = 0, chartGeo = null, dragOn = false;
+
+function fmtTk(v){ v = Math.round(v); return (v > 0 ? "+" : "") + v + "°"; }
+
+function hourWhen(x){
+  if(x.is_today) return "Сегодня, " + x.time;
+  if(x.is_tomorrow) return "Завтра, " + x.time;
+  return x.weekday + ", " + x.day + " " + String(x.month).slice(0, 3) + "., " + x.time;
+}
+
+function pickHourIdx(){
+  const H = (data && data.hourly) || [];
+  if(!H.length) return 0;
+  if(hourTs !== null){
+    const i = H.findIndex(x => x.ts === hourTs);
+    if(i >= 0) return i;
+    let best = 0, bd = Infinity;
+    H.forEach((x, k) => { const dd = Math.abs(x.ts - hourTs); if(dd < bd){ bd = dd; best = k; } });
+    return best;
+  }
+  return 0;
+}
+
+function renderHourly(){
+  const H = (data && data.hourly) || [];
+  const card = document.getElementById("hourlyCard");
+  card.style.display = H.length ? "block" : "none";
+  if(!H.length) return;
+  hourIdx = pickHourIdx();
+  const svg = document.getElementById("hChart");
+  const wrap = svg.parentElement;
+  const W = Math.max(300, Math.floor(wrap.clientWidth));
+  const HG = W < 560 ? 170 : 200;
+  const padL = 40, padR = 16, padT = 28, padB = 42;
+  const temps = H.map(x => x.temp);
+  let tmin = Math.min.apply(null, temps), tmax = Math.max.apply(null, temps);
+  if(tmax - tmin < 5){ const mid = (tmax + tmin) / 2; tmin = mid - 2.5; tmax = mid + 2.5; }
+  tmin = Math.floor(tmin) - 0.5; tmax = Math.ceil(tmax) + 0.5;
+  const stepX = (W - padL - padR) / Math.max(1, H.length - 1);
+  const X = i => padL + i * stepX;
+  const Y = t => padT + (tmax - t) / (tmax - tmin) * (HG - padT - padB);
+  chartGeo = { W: W, H: HG, padL: padL, padR: padR, padT: padT, padB: padB, stepX: stepX, X: X, Y: Y, len: H.length, ts0: H[0].ts };
+
+  svg.setAttribute("width", W);
+  svg.setAttribute("height", HG);
+  svg.setAttribute("viewBox", "0 0 " + W + " " + HG);
+
+  const xs = H.map((x, i) => X(i));
+  const ys = H.map(x => Y(x.temp));
+  const baseY = HG - padB;
+  let g = '<defs><linearGradient id="hGrad" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0%" stop-color="#6cc4ff" stop-opacity=".38"/>' +
+    '<stop offset="100%" stop-color="#6cc4ff" stop-opacity="0"/></linearGradient></defs>';
+
+  let grid = '<g class="hgrid">';
+  [tmax, (tmax + tmin) / 2, tmin].forEach(t => {
+    const y = Y(t);
+    grid += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '"/>';
+    grid += '<text x="' + (padL - 8) + '" y="' + (y + 3.5).toFixed(1) + '" text-anchor="end">' + fmtTk(t) + '</text>';
+  });
+  grid += '</g>';
+  g += grid;
+
+  let d = "M " + xs[0].toFixed(1) + " " + ys[0].toFixed(1);
+  for(let i = 1; i < H.length; i++) d += " L " + xs[i].toFixed(1) + " " + ys[i].toFixed(1);
+  g += '<path d="' + d + ' L ' + xs[H.length - 1].toFixed(1) + ' ' + baseY.toFixed(1) + ' L ' + xs[0].toFixed(1) + ' ' + baseY.toFixed(1) + ' Z" fill="url(#hGrad)"/>';
+  g += '<path d="' + d + '" fill="none" stroke="#8ad7ff" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>';
+
+  const pxDay = stepX * 24;
+  let days = '<g class="hdays">';
+  for(let i = 1; i < H.length; i++){
+    if(H[i].date !== H[i - 1].date){
+      const bx = X(i) - stepX / 2;
+      days += '<line x1="' + bx.toFixed(1) + '" x2="' + bx.toFixed(1) + '" y1="' + (padT - 6) + '" y2="' + baseY + '"/>';
+      if(pxDay >= 58){
+        days += '<text x="' + (bx + 5).toFixed(1) + '" y="' + (HG - 6) + '" font-size="10.5">' + H[i].weekday + " " + H[i].day + " " + String(H[i].month).slice(0, 3) + '</text>';
+      } else if(pxDay >= 30){
+        days += '<text x="' + (bx + 3).toFixed(1) + '" y="' + (HG - 6) + '" font-size="9.5">' + H[i].date.slice(8, 10) + "." + H[i].date.slice(5, 7) + '</text>';
+      }
+    }
+  }
+  days += '</g>';
+  g += days;
+
+  g += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + baseY + '" y2="' + baseY + '" stroke="rgba(255,255,255,.16)"/>';
+  let hStep = 0, hShort = false;
+  for(const s of [3, 6, 12]){ if(s * stepX >= 20){ hStep = s; break; } }
+  if(!hStep){
+    hShort = true;
+    for(const s of [6, 12, 24]){ if(s * stepX >= 11){ hStep = s; break; } }
+  }
+  let hl = '<g class="hlabels">';
+  if(hStep){
+    const off = H[0].hour % hStep;
+    for(let i = (off ? hStep - off : 0); i < H.length; i += hStep){
+      const px = xs[i];
+      if(px < padL + 10 || px > W - padR - 10) continue;
+      if(H[i].hour === 0 && pxDay < 58 && pxDay >= 30) continue;
+      const hh = H[i].time.slice(0, 2);
+      hl += '<text x="' + px.toFixed(1) + '" y="' + (baseY + 15) + '" text-anchor="middle" font-size="9.5">' + (hShort ? hh : hh + ':00') + '</text>';
+    }
+  }
+  hl += '</g>';
+  g += hl;
+
+  const nowFrac = (Date.now() / 1000 - H[0].ts) / 3600;
+  const nowX = Math.max(padL, Math.min(W - padR, X(Math.max(0, Math.min(H.length - 1, nowFrac)))));
+  g += '<line id="hNow" x1="' + nowX.toFixed(1) + '" x2="' + nowX.toFixed(1) + '" y1="' + (padT - 8) + '" y2="' + baseY + '" stroke="#ffb86b" stroke-width="1.2" stroke-dasharray="4 3" opacity=".9"/>';
+  const nowAnchor = nowX > W - 70 ? "end" : "start";
+  g += '<text id="hNowTxt" x="' + (nowAnchor === "start" ? nowX + 5 : nowX - 5).toFixed(1) + '" y="' + (padT - 10) + '" text-anchor="' + nowAnchor + '" fill="#ffb86b" font-size="11" font-weight="600">сейчас</text>';
+
+  g += '<line id="hCurLine" x1="0" y1="0" x2="0" y2="0" stroke="#ffffff" stroke-opacity=".5" stroke-width="1" stroke-dasharray="3 3"/>';
+  g += '<circle id="hCurDot" cx="0" cy="0" r="5.5" fill="#ffffff" stroke="#0b1220" stroke-width="2.5"/>';
+  g += '<text id="hCurLbl" x="0" y="0" text-anchor="middle" fill="#eaf5ff" font-size="12" font-weight="700"></text>';
+
+  svg.innerHTML = g;
+  setHour(hourIdx);
+}
+
+function setHour(i, fromRange){
+  const H = (data && data.hourly) || [];
+  if(!H.length) return;
+  i = Math.max(0, Math.min(H.length - 1, i));
+  hourIdx = i; hourTs = H[i].ts;
+  const x = H[i];
+  document.getElementById("hIcon").textContent = ICON[x.cat] || "☁️";
+  document.getElementById("hTemp").textContent = tm(x.temp_int);
+  document.getElementById("hWhen").textContent = hourWhen(x);
+  document.getElementById("hDesc").textContent = (x.desc && x.desc !== "—") ? x.desc : "—";
+  const bits = ["ощущается " + tm(x.feels)];
+  if(x.wind !== null && x.wind !== undefined) bits.push("ветер " + x.wind.toFixed(1) + " м/с" + (x.wind_dir ? " " + x.wind_dir : ""));
+  if(x.precip_prob !== null && x.precip_prob !== undefined) bits.push("осадки " + x.precip_prob + "%");
+  bits.push(x.n + " ист." + (x.n < 3 ? " (мало источников)" : ""));
+  document.getElementById("hSub").textContent = bits.join(" · ");
+  if(chartGeo){
+    const px = chartGeo.X(i), py = chartGeo.Y(x.temp);
+    const line = document.getElementById("hCurLine");
+    if(line){
+      line.setAttribute("x1", px.toFixed(1)); line.setAttribute("x2", px.toFixed(1));
+      line.setAttribute("y1", chartGeo.padT - 8); line.setAttribute("y2", chartGeo.H - chartGeo.padB + 2);
+      const dot = document.getElementById("hCurDot");
+      dot.setAttribute("cx", px.toFixed(1)); dot.setAttribute("cy", py.toFixed(1));
+      const lbl = document.getElementById("hCurLbl");
+      lbl.setAttribute("x", Math.max(chartGeo.padL - 6, Math.min(chartGeo.W - chartGeo.padR - 10, px)).toFixed(1));
+      lbl.setAttribute("y", (py - 13 < 12 ? py + 22 : py - 13).toFixed(1));
+      lbl.textContent = tm(x.temp_int);
+    }
+  }
+  const rng = document.getElementById("hRange");
+  rng.max = String(H.length - 1);
+  rng.value = String(i);
+}
+
+(function initChartEvents(){
+  const svg = document.getElementById("hChart");
+  function fromEvent(e){
+    if(!chartGeo || !data || !data.hourly || !data.hourly.length) return;
+    const rect = svg.getBoundingClientRect();
+    const sx = (e.clientX - rect.left) * (chartGeo.W / Math.max(1, rect.width));
+    const i = Math.round((sx - chartGeo.padL) / chartGeo.stepX);
+    setHour(Math.max(0, Math.min(chartGeo.len - 1, i)));
+  }
+  svg.addEventListener("pointerdown", e => {
+    dragOn = true;
+    try{ svg.setPointerCapture(e.pointerId); }catch(_){}
+    fromEvent(e); e.preventDefault();
+  });
+  svg.addEventListener("pointermove", e => { if(dragOn) fromEvent(e); });
+  const stop = e => { dragOn = false; try{ svg.releasePointerCapture(e.pointerId); }catch(_){} };
+  svg.addEventListener("pointerup", stop);
+  svg.addEventListener("pointercancel", stop);
+  svg.addEventListener("keydown", e => {
+    if(!data || !data.hourly || !data.hourly.length) return;
+    const len = data.hourly.length;
+    let d = 0;
+    if(e.key === "ArrowLeft" || e.key === "ArrowDown") d = -1;
+    else if(e.key === "ArrowRight" || e.key === "ArrowUp") d = 1;
+    else if(e.key === "PageDown") d = -6;
+    else if(e.key === "PageUp") d = 6;
+    else if(e.key === "Home"){ e.preventDefault(); setHour(0); return; }
+    else if(e.key === "End"){ e.preventDefault(); setHour(len - 1); return; }
+    else return;
+    e.preventDefault();
+    setHour(hourIdx + d);
+  });
+  document.getElementById("hRange").addEventListener("input", e => {
+    setHour(parseInt(e.target.value, 10), true);
+  });
+  let rzT = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(rzT);
+    rzT = setTimeout(() => { if(data) renderHourly(); }, 150);
+  });
+})();
+
+function updateNowLine(){
+  if(!chartGeo || !data || !data.hourly || !data.hourly.length) return;
+  const el = document.getElementById("hNow"), tx = document.getElementById("hNowTxt");
+  if(!el) return;
+  const g = chartGeo;
+  const frac = (Date.now() / 1000 - g.ts0) / 3600;
+  if(frac < 0 || frac > g.len - 1){ el.style.display = "none"; if(tx) tx.style.display = "none"; return; }
+  const px = g.X(frac);
+  el.setAttribute("x1", px.toFixed(1)); el.setAttribute("x2", px.toFixed(1));
+  if(tx){
+    const right = px > g.W - 70;
+    tx.setAttribute("x", (right ? px - 5 : px + 5).toFixed(1));
+    tx.setAttribute("text-anchor", right ? "end" : "start");
+  }
+}
+
+function render(){
+  if(!data) return;
+  if(data.tz_offset!==undefined && data.tz_offset!==null) tzOffset = data.tz_offset;
+  if(data.timezone) tzLabel = data.timezone;
+  if(data.city){ document.getElementById("cityName").textContent = data.city; document.title = "Погода · " + data.city; }
+  const c = data.current;
+  document.getElementById("curIcon").textContent = ICON[c.cat] || "☁️";
+  document.getElementById("curTemp").textContent = c.temp===null?"—":(c.temp>0?"+"+c.temp:c.temp);
+  document.getElementById("curDesc").textContent = c.desc || "—";
+  document.getElementById("curFeels").textContent = (c.feels!==null&&c.feels!==undefined) ? "ощущается как "+tm(c.feels) : "";
+  document.getElementById("curWind").textContent = (c.wind!==null&&c.wind!==undefined) ? c.wind.toFixed(1)+" м/с"+(c.wind_dir?" "+c.wind_dir:"") : "—";
+  document.getElementById("curHum").textContent = (c.humidity!==null&&c.humidity!==undefined) ? c.humidity+"%" : "—";
+  document.getElementById("curPress").textContent = (c.pressure!==null&&c.pressure!==undefined) ? Math.round(c.pressure)+" мм" : "—";
+  document.getElementById("curObs").textContent = c.observed ? c.observed : "—";
+  document.getElementById("curNote").textContent = c.source ? ("живые данные: "+(c.source||"")+" · медиана по "+c.samples+" источникам(ам)") : "";
+
+  document.getElementById("subtitle").textContent = (data.region ? data.region + " · " : "") + "сводный прогноз: " + data.sources_ok + " из " + data.sources_total + " источников · среднее по сайтам";
+  document.getElementById("aggNote").textContent = "Источники опрашиваются примерно каждые " + Math.round(data.refresh_sec/60) + " мин. Погода в реальном времени обновляется у нас на глазах.";
+  document.getElementById("sourceChips").innerHTML = data.sources.map(s=>{
+    const cls = s.ok && !s.stale ? "on" : (s.stale ? "stale" : "off");
+    return '<span class="chip '+cls+'" title="'+(s.error?String(s.error).replace(/"/g,""):"")+'"><i></i>'+s.name+(s.ok?(" · "+s.days+" дн"):" · нет связи")+'</span>';
+  }).join("");
+
+  const daysEl = document.getElementById("days");
+  daysEl.innerHTML = data.days.map((d,i)=>{
+    const label = d.is_today ? "Сегодня" : (d.is_tomorrow ? "Завтра" : d.weekday);
+    return '<div class="day'+(d.is_today?" today":"")+(selected===d.date?" sel":"")+'" data-date="'+d.date+'">'+
+      '<div class="wd">'+label+'</div><div class="dt">'+d.day+' '+d.month+'</div>'+
+      '<div class="ic">'+(ICON[d.cat]||"☁️")+'</div>'+
+      '<div class="tt"><div class="mx">'+tm(d.tmax)+'</div><div class="mn">'+tm(d.tmin)+'</div></div>'+
+      '<div class="ds">'+d.desc+'</div>'+
+      '<div class="wf"><span>'+(d.wind!==null&&d.wind!==undefined?d.wind.toFixed(1)+" м/с":"—")+'</span><span>'+(d.precip_prob!==null&&d.precip_prob!==undefined?d.precip_prob+"%":"")+'</span></div>'+
+      '<div class="bar"><i style="width:'+d.confidence+'%"></i></div>'+
+    '</div>';
+  }).join("");
+  daysEl.querySelectorAll(".day").forEach(el=>el.onclick=()=>{
+    selected = selected===el.dataset.date ? null : el.dataset.date;
+    if(data.hourly && data.hourly.length && el.dataset.date){
+      let i = data.hourly.findIndex(x => x.date === el.dataset.date && x.hour === 12);
+      if(i < 0) i = data.hourly.findIndex(x => x.date === el.dataset.date);
+      if(i >= 0) hourTs = data.hourly[i].ts;
+    }
+    render();
+  });
+
+  if(selected){
+    const d = data.days.find(x=>x.date===selected);
+    if(d){
+      document.getElementById("detailCard").style.display="block";
+      document.getElementById("detailTitle").textContent = d.weekday_full+", "+d.day+" "+d.month;
+      document.getElementById("detailMeta").textContent = "сводно: "+tm(d.tmax)+" / "+tm(d.tmin)+" · согласие "+d.confidence+"% · разброс ±"+d.spread+"° · "+d.n_sources+" ист.";
+      document.getElementById("detailBody").innerHTML = d.sources.map(s=>
+        '<tr><td>'+s.name+'</td><td>'+tm(s.tmin)+'</td><td>'+tm(s.tmax)+'</td><td class="n">'+(s.desc||"—")+'</td><td>'+(s.wind!==null&&s.wind!==undefined?s.wind.toFixed(1)+" м/с":"—")+'</td></tr>'
+      ).join("") || '<tr><td colspan="5" style="color:var(--mut)">нет данных</td></tr>';
+    }
+  } else {
+    document.getElementById("detailCard").style.display="none";
+  }
+  renderHourly();
+  document.getElementById("updatedAt").textContent = (data.generated_at||"").replace("T"," ").slice(0,19);
+  document.getElementById("errBox").textContent = data.last_error ? ("ошибка обновления: "+data.last_error) : "";
+}
+
+function tickCountdown(){
+  if(!data) return;
+  const now = Math.floor(Date.now()/1000);
+  const left = Math.max(0, (data.next_refresh_ts||0) - now);
+  const m = Math.floor(left/60), s = left%60;
+  document.getElementById("countdown").textContent = m+":"+pad(s);
+  updateNowLine();
+  if(left<=0) poll();
+}
+
+async function poll(){
+  if(pollTimer) clearTimeout(pollTimer);
+  try{
+    const r = await fetch("/api/weather",{cache:"no-store"});
+    const j = await r.json().catch(()=>null);
+    if(j && j.error === "warming up"){
+      data = null;
+      if(j.city){ document.getElementById("cityName").textContent = j.city; document.title = "Погода · " + j.city; }
+      if(j.timezone) tzLabel = j.timezone;
+      document.getElementById("subtitle").textContent = (j.region ? j.region + " · " : "") + "загружаю прогноз с сайтов…";
+      document.getElementById("liveText").innerHTML = '<span class="spinner"></span>обновляю данные с сайтов…';
+      document.getElementById("errBox").textContent = j.last_error ? ("ошибка: " + j.last_error) : "";
+      pollTimer = setTimeout(poll, 1500);
+      return;
+    }
+    if(r.ok && j){
+      const changed = !data || j.generated_ts !== data.generated_ts || j.refreshing !== data.refreshing || j.last_error !== data.last_error || j.city_id !== data.city_id;
+      data = j;
+      if (changed) render();
+      document.getElementById("refreshBtn").disabled = false;
+      document.getElementById("liveText").textContent = j.refreshing ? "обновляю данные с сайтов…" : "в прямом эфире";
+    }
+  }catch(e){
+    document.getElementById("errBox").textContent = "нет связи с локальным сервером";
+  }
+  pollTimer = setTimeout(poll, 15000);
+}
+
+document.getElementById("refreshBtn").onclick = async ()=>{
+  document.getElementById("refreshBtn").disabled = true;
+  document.getElementById("liveText").textContent = "обновляю данные с сайтов…";
+  try{ await fetch("/api/refresh",{method:"POST"}); }catch(e){}
+  setTimeout(()=>{ poll(); document.getElementById("refreshBtn").disabled=false; }, 500);
+};
+
+/* ================= city picker ================= */
+const cityModal = document.getElementById("cityModal");
+const citySearch = document.getElementById("citySearch");
+const cityResults = document.getElementById("cityResults");
+let cityDebounce = null, cityAct = -1, cityList = [];
+function esc(s){ return String(s).replace(/[&<>"]/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[ch])); }
+function openCityModal(){
+  cityModal.classList.add("open");
+  citySearch.value = "";
+  citySearch.focus();
+  loadCities("");
+}
+function closeCityModal(){ cityModal.classList.remove("open"); }
+async function loadCities(q){
+  cityResults.innerHTML = '<div class="cmsg">ищу…</div>';
+  try{
+    const r = await fetch("/api/cities?q=" + encodeURIComponent(q));
+    const j = await r.json();
+    cityList = (j && j.cities) || [];
+    cityAct = -1;
+    drawCities();
+  }catch(e){
+    cityResults.innerHTML = '<div class="cmsg">не смог получить список городов</div>';
+  }
+}
+function drawCities(){
+  if(!cityList.length){ cityResults.innerHTML = '<div class="cmsg">ничего не нашлось — попробуй другое название</div>'; return; }
+  const cur = data && data.city_id;
+  cityResults.innerHTML = cityList.map((c,i)=>{
+    const rg = (c.region || "").replace(/, Россия$/, "");
+    return '<div class="crow' + (c.id === cur ? " cur" : "") + (i === cityAct ? " act" : "") + '" data-id="' + c.id + '" data-i="' + i + '"><span class="nm">' + esc(c.name) + '</span><span class="rg">' + esc(rg) + '</span></div>';
+  }).join("");
+  cityResults.querySelectorAll(".crow").forEach(el=>{
+    el.onclick = ()=>{ const c = cityList[Number(el.dataset.i)]; if(c) chooseCity(c); };
+  });
+}
+async function chooseCity(c){
+  if(data && data.city_id === c.id){ closeCityModal(); return; }
+  closeCityModal();
+  data = null; selected = null; hourTs = null; tzOffset = c.tz; tzLabel = c.tz_label || "";
+  document.getElementById("cityName").textContent = c.name;
+  document.getElementById("subtitle").textContent = (c.region ? c.region + " · " : "") + "загружаю прогноз с сайтов…";
+  document.title = "Погода · " + c.name;
+  document.getElementById("liveText").innerHTML = '<span class="spinner"></span>обновляю данные с сайтов…';
+  try{
+    await fetch("/api/city",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:c.id})});
+  }catch(e){}
+  setTimeout(poll, 200);
+}
+document.getElementById("cityBtn").onclick = openCityModal;
+cityModal.onclick = (e)=>{ if(e.target === cityModal) closeCityModal(); };
+citySearch.oninput = ()=>{ clearTimeout(cityDebounce); const q = citySearch.value; cityDebounce = setTimeout(()=>loadCities(q), 180); };
+citySearch.onkeydown = (e)=>{
+  if(e.key === "ArrowDown"){ if(cityList.length){ cityAct = Math.min(cityList.length - 1, cityAct + 1); drawCities(); e.preventDefault(); } }
+  else if(e.key === "ArrowUp"){ if(cityList.length){ cityAct = Math.max(0, cityAct - 1); drawCities(); e.preventDefault(); } }
+  else if(e.key === "Enter"){ if(cityList.length) chooseCity(cityList[cityAct >= 0 ? cityAct : 0]); }
+  else if(e.key === "Escape"){ closeCityModal(); }
+};
+document.addEventListener("keydown", (e)=>{ if(e.key === "Escape" && cityModal.classList.contains("open")) closeCityModal(); });
+
+setInterval(tickCountdown, 1000);
+poll(); setInterval(poll, 30000);
+</script>
+</body>
+</html>
