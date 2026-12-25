@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Called from Rust via JNI (update.rs) - must survive R8 shrinking/renaming.
+-keep class com.sarapul.weather.ApkInstaller {
+    public static void install(android.content.Context, java.lang.String);
+}
