@@ -70,7 +70,7 @@
 Кэш хранится в `%APPDATA%\com.sarapul.weather`; если туда записать нельзя — рядом с exe
 (`weather-live-data`) или во временной папке.
 
-- Установщик Windows: `src-tauri/target/release/bundle/nsis/Погода_1.1.0_x64-setup.exe`
+- Установщик Windows: `src-tauri/target/release/bundle/nsis/Погода_X.Y.Z_x64-setup.exe`
 - Портативный exe: `src-tauri/target/release/weather-live.exe`
 
 Сборка (из папки `weather-live`, нужен Rust stable + MSYS/MinGW gcc для windows-gnu):
@@ -106,7 +106,7 @@ npx tauri build --bundles nsis                              # exe + устано
 Чтобы выпустить обновление: подними `version` в `src-tauri/Cargo.toml` и `src-tauri/tauri.conf.json`
 (и `package.json`), собери Windows и Android, создай GitHub Release с тегом `vX.Y.Z` и приложи:
 `weather-live_X.Y.Z_x64-setup.exe`, `weather-live_X.Y.Z_x64-setup.exe.sig` (или `.nsis.zip.sig`),
-`latest.json` (в нём `version`, `notes`, `pub_date`, `platforms.windows-x86_64.{signature,url}`),
+ `latest.json` (в нём `version`, `notes`, `pub_date`, `platforms.windows-x86_64.{signature,url}`; сохранять в UTF-8 без BOM — иначе updater падает с «error decoding response body»),
 `weather-live_X.Y.Z_arm64.apk` и `SHA256SUMS`. Для Windows-сборки нужны переменные
 `TAURI_SIGNING_PRIVATE_KEY` (путь к `updater.key`) и `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`;
 ключ и `updater.properties` лежат в `C:\Users\Alexv\weather-live-keystore\` и в Git не попадают.
