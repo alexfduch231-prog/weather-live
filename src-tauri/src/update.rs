@@ -230,17 +230,47 @@ fn launch_installer(path: &str) -> Result<(), String> {
         .attach_current_thread()
         .map_err(|e| format!("attach: {e}"))?;
     let context = unsafe { JObject::from_raw(android.context() as jni::sys::jobject) };
-    let class = env
-        .find_class("com/sarapul/weather/ApkInstaller")
-        .map_err(|e| format!("ApkInstaller: {e}"))?;
+    // find_class on a native thread only sees the system class loader, so app classes
+    // must be resolved through the application context's own class loader.
+    let loader = env
+        .call_method(&context, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])
+        .and_then(|v| v.l());
+    let loader = match loader {
+        Ok(v) => v,
+        Err(e) => {
+            let _ = env.exception_clear();
+            return Err(format!("getClassLoader: {e}"));
+        }
+    };
+    let class_name = env
+        .new_string("com.sarapul.weather.ApkInstaller")
+        .map_err(|e| e.to_string())?;
+    let loaded = env
+        .call_method(
+            &loader,
+            "loadClass",
+            "(Ljava/lang/String;)Ljava/lang/Class;",
+            &[JValue::Object(&class_name)],
+        )
+        .and_then(|v| v.l());
+    let loaded = match loaded {
+        Ok(v) => v,
+        Err(e) => {
+            let _ = env.exception_clear();
+            return Err(format!("loadClass ApkInstaller: {e}"));
+        }
+    };
+    let class = jni::objects::JClass::from(loaded);
     let jpath = env.new_string(path).map_err(|e| e.to_string())?;
-    env.call_static_method(
+    if let Err(e) = env.call_static_method(
         class,
         "install",
         "(Landroid/content/Context;Ljava/lang/String;)V",
         &[JValue::Object(&context), JValue::Object(&jpath)],
-    )
-    .map_err(|e| format!("ApkInstaller.install: {e}"))?;
+    ) {
+        let _ = env.exception_clear();
+        return Err(format!("ApkInstaller.install: {e}"));
+    }
     Ok(())
 }
 
